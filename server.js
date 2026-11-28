@@ -64,39 +64,170 @@ app.post('/api/quiz', async (req, res) => {
   }
 });
 
+
 app.post('/api/exam', async (req, res) => {
   try {
-    if (!client) return res.status(503).json({ error: 'مولّد الامتحانات يحتاج إعداد مفتاح API على الخادم أولًا.' });
-    const { grade, year, term, examType, subject, scope, questionCount = 12, language = 'ar' } = req.body || {};
-    if (![grade, year, term, examType, subject, scope].every(v => typeof v === 'string' && v.trim()) || scope.length > 3000 || !['october','november','midyear'].includes(examType)) {
-      return res.status(400).json({ error: 'بيانات الامتحان غير مكتملة أو غير صحيحة.' });
+    if (!client) {
+      return res.status(503).json({
+        error: 'مولّد الامتحانات يحتاج إعداد مفتاح API على الخادم.'
+      });
     }
+
+    const {
+      grade, year, term, examType, subject, scope,
+      questionCount = 12,
+      language = 'ar'
+    } = req.body || {};
+
+    if (
+      ![grade, year, term, examType, subject, scope]
+        .every(v => typeof v === 'string' && v.trim()) ||
+      scope.length > 3000 ||
+      !['october', 'november', 'midyear'].includes(examType)
+    ) {
+      return res.status(400).json({
+        error: 'بيانات الامتحان غير مكتملة أو غير صحيحة.'
+      });
+    }
+
     const count = Math.max(8, Math.min(18, Number(questionCount) || 12));
-    const instructions = `ابحث على الإنترنت أولًا باستخدام أداة البحث المرفقة عن مصادر تعليمية موثوقة تخص منهج مصر للصف ${grade}، العام ${year}، الترم ${term}، مادة ${subject}، وفي نطاق الدروس التالي فقط: ${scope}. أعطِ الأولوية لمصادر وزارة التربية والتعليم والمنصات التعليمية المعروفة. بعد التحقق من المصادر، أنشئ امتحانًا تدريبيًا أصليًا مناسبًا للصف الثاني الإعدادي، متدرجًا في الفهم والتطبيق والاستنتاج، ولا تنسخ أسئلة المواقع حرفيًا ولا تدّعِ أن الامتحان رسمي. لا تخرج عن النطاق ولا تخترع معلومات أو مصادر. كل سؤال اختيار من أربعة بدائل وله إجابة واحدة صحيحة وشرح واسم مهارة. اكتب جميع الأسئلة والاختيارات والشروح باللغة ${language === 'en' ? 'الإنجليزية' : 'العربية'}. لا تستخدم محتوى غير مناسب للقاصرين. أخرج JSON فقط بالشكل: {"questions":[{"question":"...","options":["...","...","...","..."],"answerIndex":0,"explanation":"...","topic":"..."}],"sources":[{"title":"...","url":"https://..."}]}. يجب أن يكون عدد الأسئلة ${count} بالضبط. أدرج فقط روابط صفحات استخدمتها فعلًا في البحث. إذا لم تجد مصادر موثوقة كافية ومطابقة، لا تخمّن؛ أخرج أسئلة أقل من 6 حتى يرفضها النظام.`;
+
+    const examNames = {
+      october: 'امتحان شهر أكتوبر',
+      november: 'امتحان شهر نوفمبر',
+      midyear: 'امتحان نصف العام'
+    };
+
+    const examName = examNames[examType];
+
+    const instructions = `
+أنت خبير في إعداد امتحانات تدريبية للمناهج المصرية.
+
+بيانات الامتحان:
+الصف: ${grade}
+العام الدراسي: ${year}
+الترم: ${term}
+نوع الامتحان: ${examName}
+المادة: ${subject}
+نطاق الدروس: ${scope}
+
+ابدأ باستخدام أداة البحث على الإنترنت.
+ابحث عن مصادر تعليمية مرتبطة بمنهج مصر والصف والمادة والدروس المحددة.
+أعط الأولوية للمصادر التعليمية الرسمية والمعروفة.
+
+استخدم المعلومات التي عثرت عليها لبناء امتحان تدريبي أصلي.
+لا تنسخ الأسئلة حرفيًا من المواقع.
+لا تدّع أن الامتحان رسمي أو صادر عن الوزارة.
+لا تستخدم معلومات خارج نطاق الدروس المحدد.
+لا تفترض أن الصف هو الثاني الإعدادي؛ التزم بالصف المحدد أعلاه.
+
+اجعل الأسئلة مناسبة لمستوى الصف، ومتنوعة بين الفهم والتطبيق والاستنتاج.
+اجعل مستوى الصعوبة متدرجًا.
+اكتب جميع الأسئلة والاختيارات والشروح باللغة:
+${language === 'en' ? 'English' : 'Arabic'}.
+
+أنشئ ${count} سؤالًا بالضبط.
+كل سؤال يجب أن يحتوي على أربعة اختيارات وإجابة واحدة صحيحة وشرح مختصر واسم المهارة.
+
+إذا لم تجد مصادر مناسبة، لا تخترع روابط أو تدّع أنك بحثت في مصادر لم تستخدمها.
+
+أخرج JSON فقط بالشكل التالي:
+{
+  "questions": [
+    {
+      "question": "...",
+      "options": ["...", "...", "...", "..."],
+      "answerIndex": 0,
+      "explanation": "...",
+      "topic": "..."
+    }
+  ]
+}
+`;
+
     const response = await client.responses.create({
       model: process.env.OPENAI_MODEL || 'gpt-5-mini',
       instructions,
-      tools: [{ type: 'web_search', search_context_size: 'medium' }],
+      tools: [
+        {
+          type: 'web_search',
+          search_context_size: 'medium'
+        }
+      ],
       tool_choice: 'required',
-      input: 'ابحث في المصادر التعليمية ثم أنشئ ورقة الامتحان الآن.',
-      text: { format: { type: 'json_object' } },
+      input: 'ابحث في المصادر المناسبة ثم أنشئ الامتحان المطلوب.',
+      text: {
+        format: { type: 'json_object' }
+      },
       max_output_tokens: 6000
     });
+
     let parsed;
-    try { parsed = JSON.parse(response.output_text || '{}'); } catch { throw new Error('لم يرجع مولّد الأسئلة تنسيقًا صالحًا.'); }
-    const questions = Array.isArray(parsed.questions) ? parsed.questions.filter(q => q && typeof q.question === 'string' && Array.isArray(q.options) && q.options.length === 4 && Number.isInteger(q.answerIndex) && q.answerIndex >= 0 && q.answerIndex < 4 && typeof q.explanation === 'string') : [];
-    if (questions.length < 6) return res.status(502).json({ error: 'لم نعثر على مصادر كافية تطابق نطاق المنهج بدقة. عدّل الدروس المحددة أو حاول مرة أخرى.' });
-    const citationItems = (response.output || []).flatMap(item => (item.content || []).flatMap(part => part.annotations || []));
-    const sources = citationItems.filter(x => x.type === 'url_citation' && typeof x.url === 'string' && /^https:\/\//i.test(x.url))
-      .map(x => ({ title: String(x.title || new URL(x.url).hostname).slice(0, 180), url: x.url }))
-      .filter((x, i, a) => a.findIndex(y => y.url === x.url) === i).slice(0, 8);
-    if (!sources.length) return res.status(502).json({ error: 'تم البحث، لكن لم تصلنا روابط مصادر قابلة للتحقق. حاول مرة أخرى.' });
+
+    try {
+      parsed = JSON.parse(response.output_text || '{}');
+    } catch {
+      throw new Error('تعذر قراءة تنسيق الامتحان الناتج.');
+    }
+
+    const questions = Array.isArray(parsed.questions)
+      ? parsed.questions.filter(q =>
+          q &&
+          typeof q.question === 'string' &&
+          Array.isArray(q.options) &&
+          q.options.length === 4 &&
+          q.options.every(x => typeof x === 'string') &&
+          Number.isInteger(q.answerIndex) &&
+          q.answerIndex >= 0 &&
+          q.answerIndex < 4 &&
+          typeof q.explanation === 'string' &&
+          typeof q.topic === 'string'
+        )
+      : [];
+
+    if (questions.length < 6) {
+      return res.status(502).json({
+        error: 'لم نتمكن من إنشاء أسئلة كافية من المصادر. جرّب توسيع نطاق الدروس.'
+      });
+    }
+
+    const citationItems = (response.output || [])
+      .filter(item => item.type === 'message')
+      .flatMap(item => item.content || [])
+      .flatMap(part => part.annotations || []);
+
+    const sources = citationItems
+      .filter(x =>
+        x.type === 'url_citation' &&
+        typeof x.url === 'string' &&
+        /^https:\/\//i.test(x.url)
+      )
+      .map(x => ({
+        title: String(x.title || 'مصدر تعليمي').slice(0, 180),
+        url: x.url
+      }))
+      .filter((x, i, arr) =>
+        arr.findIndex(y => y.url === x.url) === i
+      )
+      .slice(0, 8);
+
+    if (!sources.length) {
+      return res.status(502).json({
+        error: 'تم إنشاء الأسئلة لكن لم تصلنا روابط مصادر قابلة للتحقق. حاول مرة أخرى.'
+      });
+    }
+
     res.json({ questions, sources });
+
   } catch (error) {
     console.error('Exam generation error:', error?.message || error);
-    res.status(500).json({ error: error?.message || 'تعذر إنشاء الامتحان حاليًا.' });
+
+    res.status(500).json({
+      error: 'حدث خطأ أثناء البحث أو إنشاء الامتحان. تحقق من إعدادات API وحاول مرة أخرى.'
+    });
   }
 });
+
 
 app.post('/api/review', async (req, res) => {
   try {
